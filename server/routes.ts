@@ -205,6 +205,55 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Object storage upload endpoint - generates presigned URLs
+  app.post("/api/objects/upload", /* isAuthenticated, */ async (req, res) => {
+    try {
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ 
+        method: 'PUT',
+        url: uploadURL 
+      });
+    } catch (error: any) {
+      console.error("Error generating upload URL:", error);
+      res.status(500).json({ error: "Failed to generate upload URL" });
+    }
+  });
+
+  // Serve uploaded objects - redirect to public storage for now
+  app.get("/objects/:objectPath(*)", async (req, res) => {
+    try {
+      // For now, try to find the object in public storage
+      const objectPath = req.params.objectPath;
+      const file = await objectStorageService.searchPublicObject(`uploads/${objectPath}`);
+      if (!file) {
+        return res.status(404).json({ error: "Image not found" });
+      }
+      objectStorageService.downloadObject(file, res);
+    } catch (error: any) {
+      console.error("Error serving uploaded object:", error);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // Process uploaded image URL - normalize and return object path
+  app.put("/api/images", /* isAuthenticated, */ async (req, res) => {
+    try {
+      if (!req.body.imageUrl) {
+        return res.status(400).json({ error: "imageUrl is required" });
+      }
+
+      // Normalize the uploaded object URL to a local path
+      const objectPath = objectStorageService.normalizeObjectEntityPath(req.body.imageUrl);
+
+      res.status(200).json({
+        imageUrl: objectPath,
+      });
+    } catch (error: any) {
+      console.error("Error processing uploaded image:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
   // Local file storage setup
   const storage_multer = multer.diskStorage({
     destination: function (req, file, cb) {

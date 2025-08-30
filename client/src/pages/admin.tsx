@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { LocalImageUploader } from '../components/LocalImageUploader';
+import { ObjectUploader } from '../components/ObjectUploader';
 import { useAuth } from '../hooks/useAuth';
 import { apiRequest } from '../lib/queryClient';
 import type { Property, InsertProperty, FeaturedStory, InsertFeaturedStory, ContactContent, InsertContactContent, Inquiry, Partner, InsertPartner } from '@shared/schema';
@@ -53,8 +53,6 @@ export default function AdminPanel() {
     brochureUrl: ''
   });
 
-  // Reset state for image uploader
-  const [resetImageUploader, setResetImageUploader] = useState(false);
 
   // Featured story form state
   const [storyFormData, setStoryFormData] = useState<Partial<InsertFeaturedStory>>({
@@ -84,6 +82,40 @@ export default function AdminPanel() {
     established: '',
     totalProperties: undefined
   });
+
+  // Object storage upload helpers
+  const getUploadParameters = async () => {
+    const response = await fetch('/api/objects/upload', { 
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    if (!response.ok) {
+      throw new Error('Failed to get upload URL');
+    }
+    return response.json();
+  };
+
+  const handleImageUploadComplete = async (result: any, setImageUrl: (url: string) => void) => {
+    try {
+      if (result.successful && result.successful.length > 0) {
+        const uploadUrl = result.successful[0].uploadURL;
+        
+        // Process the uploaded image URL
+        const response = await fetch('/api/images', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageUrl: uploadUrl })
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          setImageUrl(data.imageUrl);
+        }
+      }
+    } catch (error) {
+      console.error('Error processing uploaded image:', error);
+    }
+  };
 
   // Fetch properties for admin
   const { data: properties = [], isLoading, refetch } = useQuery<Property[]>({
@@ -349,9 +381,6 @@ export default function AdminPanel() {
     });
     setIsEditing(false);
     setSelectedProperty(null);
-    // Reset image uploader
-    setResetImageUploader(true);
-    setTimeout(() => setResetImageUploader(false), 100);
   };
 
   const resetStoryForm = () => {
@@ -1100,16 +1129,16 @@ export default function AdminPanel() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-3">Property Images</label>
-                  <LocalImageUploader
-                    onImageSelected={(imageUrl) => setFormData(prev => ({ ...prev, imageUrl }))}
-                    className="w-full"
-                    reset={resetImageUploader}
+                  <ObjectUploader
+                    onGetUploadParameters={getUploadParameters}
+                    onComplete={(result) => handleImageUploadComplete(result, (url) => setFormData(prev => ({ ...prev, imageUrl: url })))}
+                    maxNumberOfFiles={1}
                   >
                     <div className="flex flex-col items-center">
                       <div className="text-4xl mb-2">📁</div>
-                      <span className="text-sm">Upload Property Image</span>
+                      <span className="text-sm">Upload Property Image (Unlimited Size)</span>
                     </div>
-                  </LocalImageUploader>
+                  </ObjectUploader>
                   {formData.imageUrl && (
                     <div className="mt-4">
                       <img src={convertImageUrl(formData.imageUrl)} alt="Preview" className="max-w-32 h-20 object-cover rounded mx-auto" />
@@ -1277,13 +1306,13 @@ export default function AdminPanel() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Property Image</label>
-                  <LocalImageUploader
-                    onImageSelected={(imageUrl) => setFormData(prev => ({ ...prev, imageUrl }))}
-                    className="w-full"
-                    reset={resetImageUploader}
+                  <ObjectUploader
+                    onGetUploadParameters={getUploadParameters}
+                    onComplete={(result) => handleImageUploadComplete(result, (url) => setFormData(prev => ({ ...prev, imageUrl: url })))}
+                    maxNumberOfFiles={1}
                   >
-                    📁 Upload New Image
-                  </LocalImageUploader>
+                    📁 Upload New Image (Unlimited Size)
+                  </ObjectUploader>
                 </div>
 
                 <div>
@@ -1431,12 +1460,13 @@ export default function AdminPanel() {
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">Story Image</label>
-                    <LocalImageUploader
-                      onImageSelected={(imageUrl) => setStoryFormData(prev => ({ ...prev, imageUrl }))}
-                      className="w-full"
+                    <ObjectUploader
+                      onGetUploadParameters={getUploadParameters}
+                      onComplete={(result) => handleImageUploadComplete(result, (url) => setStoryFormData(prev => ({ ...prev, imageUrl: url })))}
+                      maxNumberOfFiles={1}
                     >
-                      📁 Upload Story Image
-                    </LocalImageUploader>
+                      📁 Upload Story Image (Unlimited Size)
+                    </ObjectUploader>
                   </div>
 
                   <div>
@@ -1867,17 +1897,17 @@ export default function AdminPanel() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Partner Logo</label>
-                  <LocalImageUploader
-                    onImageSelected={(imageUrl) => setPartnerFormData(prev => ({ ...prev, logo: imageUrl }))}
-                    reset={false}
-                    className="w-full"
+                  <ObjectUploader
+                    onGetUploadParameters={getUploadParameters}
+                    onComplete={(result) => handleImageUploadComplete(result, (url) => setPartnerFormData(prev => ({ ...prev, logo: url })))}
+                    maxNumberOfFiles={1}
                   >
                     <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-gray-400 transition-colors">
                       <div className="w-6 h-6 mx-auto text-gray-400 mb-2">📁</div>
                       <p className="text-sm text-gray-600">Click to upload partner logo</p>
-                      <p className="text-xs text-gray-400 mt-1">PNG, JPG up to 10MB</p>
+                      <p className="text-xs text-gray-400 mt-1">Unlimited size supported</p>
                     </div>
-                  </LocalImageUploader>
+                  </ObjectUploader>
                   {partnerFormData.logo && (
                     <div className="mt-2">
                       <img 
